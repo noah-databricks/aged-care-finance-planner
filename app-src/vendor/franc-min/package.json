@@ -1,0 +1,9 @@
+{
+  "name": "franc-min",
+  "version": "6.2.0",
+  "description": "Local stub of franc-min for this app: always returns 'und' (undetermined). The grid only renders English text, and the upstream package's dependency chain is blocked in the Databricks Apps build proxy.",
+  "license": "MIT",
+  "type": "module",
+  "main": "index.js",
+  "exports": "./index.js"
+}

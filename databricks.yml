@@ -1,0 +1,89 @@
+bundle:
+  name: finance-planner
+  databricks_cli_version: ">= 1.20.0"
+
+variables:
+  catalog:
+    description: Unity Catalog catalog for the finance data. Leave empty to create finance_planner (or use the workspace default catalog if you cannot create catalogs).
+    default: ""
+
+sync:
+  exclude:
+    - app-src/**
+    - "*.md"
+
+resources:
+  sql_warehouses:
+    warehouse:
+      name: Finance Planner
+      cluster_size: 2X-Small
+      min_num_clusters: 1
+      max_num_clusters: 1
+      auto_stop_mins: 10
+      enable_serverless_compute: true
+      warehouse_type: PRO
+
+  postgres_projects:
+    planner:
+      project_id: finance-planner
+      display_name: Finance Planner
+      pg_version: 17
+      purge_on_delete: true
+      default_endpoint_settings:
+        autoscaling_limit_min_cu: 0.5
+        autoscaling_limit_max_cu: 2
+        suspend_timeout_duration: 300s
+
+  apps:
+    app:
+      name: finance-planner
+      description: Forecast workbook, CFO pack and decision inbox for a residential aged-care group
+      source_code_path: ./app
+      resources:
+        - name: sql-warehouse
+          sql_warehouse:
+            id: ${resources.sql_warehouses.warehouse.id}
+            permission: CAN_USE
+        - name: postgres
+          postgres:
+            branch: ${resources.postgres_projects.planner.name}/branches/production
+            database: ${resources.postgres_projects.planner.name}/branches/production/databases/databricks-postgres
+            permission: CAN_CONNECT_AND_CREATE
+
+  jobs:
+    setup:
+      name: Finance Planner setup
+      max_concurrent_runs: 1
+      parameters:
+        - name: catalog
+          default: ${var.catalog}
+      tasks:
+        - task_key: setup
+          environment_key: default
+          spark_python_task:
+            python_file: ./setup/setup.py
+            parameters:
+              - --root
+              - ${workspace.file_path}
+              - --app
+              - ${resources.apps.app.name}
+              - --warehouse
+              - ${resources.sql_warehouses.warehouse.id}
+              - --project
+              - ${resources.postgres_projects.planner.name}
+              - --catalog
+              - "{{job.parameters.catalog}}"
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "4"
+            dependencies:
+              - databricks-sdk>=0.171
+              - psycopg[binary]>=3.2
+
+targets:
+  default:
+    default: true
+    mode: production
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}
